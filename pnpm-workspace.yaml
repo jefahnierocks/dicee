@@ -53,7 +53,7 @@ catalog:
   # Held on the miniflare 4 line: wrangler 4.117.0 and later depend on a
   # miniflare 5 alpha. Bump miniflare above in lockstep with wrangler.
   wrangler: 4.113.0
-  ws: 8.21.3
+  ws: 8.23.0
   zod: 4.6.6
 
 # pnpm 11 blocks dependency lifecycle scripts unless they are reviewed here.
