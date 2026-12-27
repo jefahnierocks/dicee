@@ -9,6 +9,8 @@ rust = "1.97.1"
 python = "3.13.14"
 uv = "0.11.30"
 bun = "1.3.14"
+# Builds the probability engine; same version and source as CI.
+"cargo:wasm-pack" = "0.15.0"
 # Local Supabase stack CLI; pinned so db:* tasks do not float with Homebrew.
 "aqua:supabase/cli" = "2.117.0"
 

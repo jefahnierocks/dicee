@@ -55,7 +55,7 @@ Agent-safe unless noted.
 Agent-safe.
 
 - Post-release maintenance PR, kept separate from this documentation reconciliation and never backported into the release commit: refresh the package manager and the Wrangler/miniflare pair from their current pins (`packageManager` pnpm 11.15.1 in `package.json` and `.mise.toml`; catalog `wrangler` 4.113.0 with `miniflare` 4.20260721.0 bumped in lockstep), respecting the miniflare hold in status decision 5, which `.github/dependabot.yml` also cites to suppress wrangler and miniflare security PRs — `pnpm validate:ci` green on its own PR, with the released commit unamended.
-- JS runtime pins and the rest of the catalog patch/minor refresh; take wasm-pack from a verified source instead of the npm devDependency — `pnpm validate:ci`.
+- JS runtime pins and the rest of the catalog patch/minor refresh — `pnpm validate:ci`.
 - Node 26 after its 2026-10-28 LTS: widen `engines` and move the pins — `pnpm validate:ci` on Node 26.
 - mise-driven CI toolchain install; Rust, Python and wasm-pack refresh — CI green.
 - Biome config migration and a ratchet on the advisory warnings — the ratchet script passes.
