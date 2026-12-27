@@ -6,7 +6,14 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRoomDirectory, type RoomDirectory, type RoomInfo } from '../room-directory';
+import {
+	createRoomDirectory,
+	FINISHED_ROOM_TTL_MS,
+	getRoomExpiry,
+	IDLE_ROOM_TTL_MS,
+	type RoomDirectory,
+	type RoomInfo,
+} from '../room-directory';
 
 // =============================================================================
 // Test Fixtures
@@ -263,6 +270,51 @@ describe('RoomDirectory', () => {
 	// ---------------------------------------------------------------------------
 	// Cache Invalidation (Hibernation Recovery)
 	// ---------------------------------------------------------------------------
+
+	describe('expiry', () => {
+		const MINUTE = 60 * 1000;
+
+		it.each<[string, Partial<RoomInfo>, number]>([
+			['a finished game', { status: 'finished' }, FINISHED_ROOM_TTL_MS],
+			['an empty waiting room', { status: 'waiting', playerCount: 0 }, 5 * MINUTE],
+			['a waiting room with a player', { status: 'waiting' }, IDLE_ROOM_TTL_MS],
+			['a game in play', { status: 'playing' }, IDLE_ROOM_TTL_MS],
+			[
+				'a paused game, after its own 30-minute timeout',
+				{ status: 'paused', playerCount: 0, pausedAt: NOW },
+				31 * MINUTE,
+			],
+		])('should expire %s', (_label, overrides, ttl) => {
+			expect(getRoomExpiry(createTestRoom('ABC123', overrides))).toBe(NOW + ttl);
+		});
+
+		it('should count a paused game from the pause, not from later updates', () => {
+			const room = createTestRoom('ABC123', {
+				status: 'paused',
+				pausedAt: NOW,
+				updatedAt: NOW + 5 * MINUTE,
+			});
+			expect(getRoomExpiry(room)).toBe(NOW + 31 * MINUTE);
+		});
+
+		it('should remove only expired rooms and persist the result', async () => {
+			await directory.upsert(createTestRoom('PAUSED', { status: 'paused', pausedAt: NOW }));
+			await directory.upsert(createTestRoom('ACTIVE', { status: 'playing' }));
+
+			expect(await directory.removeExpired(NOW + 30 * MINUTE)).toEqual([]);
+			expect(await directory.removeExpired(NOW + 31 * MINUTE)).toEqual(['PAUSED']);
+
+			directory.invalidateCache();
+			expect((await directory.getAll()).map((room) => room.code)).toEqual(['ACTIVE']);
+		});
+
+		it('should report the earliest expiry', async () => {
+			expect(await directory.nextExpiry()).toBeNull();
+			await directory.upsert(createTestRoom('ACTIVE', { status: 'playing' }));
+			await directory.upsert(createTestRoom('DONE', { status: 'finished' }));
+			expect(await directory.nextExpiry()).toBe(NOW + FINISHED_ROOM_TTL_MS);
+		});
+	});
 
 	describe('cache invalidation', () => {
 		it('should reload from storage after invalidateCache', async () => {

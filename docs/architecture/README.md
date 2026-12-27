@@ -141,6 +141,7 @@ Room codes are 6 characters drawn from `ROOM_CODE_CHARS` (`packages/shared/src/t
 - A disconnect keeps the seat for `RECONNECT_WINDOW_MS` (5 minutes). The room sets the deadline and schedules a `SEAT_EXPIRATION` alarm.
 - A reclaim inside the window clears the deadline, cancels the alarm and resumes a paused room. When the window expires, the seat is deleted and the expiration is broadcast.
 - A playing room with no player sockets becomes `paused`, with `pausedAt` set and a `PAUSE_TIMEOUT` alarm 30 minutes out (`PAUSE_TIMEOUT_MS`). A seat reclaim resumes it. On timeout the room becomes `abandoned` and its sockets close.
+- The lobby expires its own listings (`getRoomExpiry` in `packages/cloudflare-do/src/lib/room-directory.ts`), by alarm and whenever it sends a room list: finished games after 1 minute, empty waiting rooms after 5, paused games 1 minute after their pause timeout, and any room with no update for 24 hours. A room that is still alive is listed again by its next update.
 
 ### Alarms
 
