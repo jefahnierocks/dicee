@@ -403,6 +403,7 @@ export class GlobalLobby extends DurableObject<Env> {
 		}
 
 		// Send current rooms list (storage-first: survives hibernation)
+		await this.sweepExpiredRooms();
 		const publicRooms = await this.roomDirectory.getPublic();
 		if (publicRooms.length > 0) {
 			ws.send(
@@ -687,6 +688,8 @@ export class GlobalLobby extends DurableObject<Env> {
 	// =========================================================================
 
 	private async sendRoomsList(ws: WebSocket): Promise<void> {
+		await this.sweepExpiredRooms();
+
 		// Get all public rooms (both waiting and playing) - storage-first
 		const publicRooms = (await this.roomDirectory.getPublic()).sort((a, b) => {
 			// Playing games first, then waiting, then by activity
@@ -773,6 +776,7 @@ export class GlobalLobby extends DurableObject<Env> {
 	}
 
 	private async getPublicRooms(): Promise<Response> {
+		await this.sweepExpiredRooms();
 		const rooms = (await this.roomDirectory.getPublic()).sort((a, b) => b.createdAt - a.createdAt);
 
 		return Response.json({ rooms });
@@ -900,14 +904,9 @@ export class GlobalLobby extends DurableObject<Env> {
 			identity,
 		};
 
-		// Handle finished rooms
-		if (update.status === 'finished') {
-			// Keep finished games briefly for "recent results"
-			this.scheduleRoomRemoval(update.roomCode, 60_000);
-		}
-
 		// Storage-first: persist BEFORE broadcast
 		await this.roomDirectory.upsert(roomInfo);
+		await this.scheduleNextSweep();
 
 		// Broadcast to lobby clients
 		this.broadcast({
@@ -951,17 +950,32 @@ export class GlobalLobby extends DurableObject<Env> {
 	}
 
 	/**
-	 * Schedule a room to be removed after a delay.
-	 * Used for finished games that should stay visible briefly.
+	 * Drop expired rooms, tell connected clients, and set the alarm for the next expiry.
+	 * Runs from the alarm and before each room list, so entries left behind by an
+	 * earlier version clear on the first visit after a deploy.
 	 */
-	private scheduleRoomRemoval(roomCode: string, delayMs: number): void {
-		// Note: Using setTimeout for simplicity. Could use DO alarms for persistence.
-		setTimeout(async () => {
-			const room = await this.roomDirectory.get(roomCode);
-			if (room?.status === 'finished') {
-				await this.removeRoom(roomCode);
-			}
-		}, delayMs);
+	private async sweepExpiredRooms(): Promise<void> {
+		for (const code of await this.roomDirectory.removeExpired(Date.now())) {
+			this.broadcast({
+				type: 'LOBBY_ROOM_UPDATE',
+				payload: { action: 'closed', code },
+				timestamp: new Date().toISOString(),
+			});
+		}
+		await this.scheduleNextSweep();
+	}
+
+	/**
+	 * Point the alarm at the earliest room expiry. Alarms survive hibernation;
+	 * a timer would be lost when the lobby goes idle.
+	 */
+	private async scheduleNextSweep(): Promise<void> {
+		const next = await this.roomDirectory.nextExpiry();
+		if (next !== null) await this.ctx.storage.setAlarm(next);
+	}
+
+	async alarm(): Promise<void> {
+		await this.sweepExpiredRooms();
 	}
 
 	// =========================================================================

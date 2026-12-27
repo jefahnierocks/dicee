@@ -20,12 +20,38 @@
  * ```
  */
 
-import type { RoomInfo } from '@dicee/shared';
+import { ROOM_CLEANUP_MS, type RoomInfo } from '@dicee/shared';
+import { PAUSE_TIMEOUT_MS } from '../types';
 
 // Re-export RoomInfo from shared for convenience
 export type { RoomInfo };
 
 const STORAGE_KEY = 'lobby:activeRooms';
+
+/** How long a finished game stays listed as a recent result */
+export const FINISHED_ROOM_TTL_MS = 60 * 1000;
+
+/** Longest a room may go without any update before the lobby drops it */
+export const IDLE_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When the lobby should stop listing a room if no further update arrives.
+ *
+ * GameRoom normally reports its own end, but that report can be missed, and an
+ * empty waiting room never sends one. The directory therefore expires entries
+ * itself. A room that is still alive lists itself again with its next update.
+ */
+export function getRoomExpiry(room: RoomInfo): number {
+	if (room.status === 'finished') return room.updatedAt + FINISHED_ROOM_TTL_MS;
+	if (room.status === 'paused') {
+		// Leave GameRoom time to report its own pause timeout first
+		return (room.pausedAt ?? room.updatedAt) + PAUSE_TIMEOUT_MS + FINISHED_ROOM_TTL_MS;
+	}
+	if (room.status === 'waiting' && room.playerCount === 0 && room.spectatorCount === 0) {
+		return room.updatedAt + ROOM_CLEANUP_MS;
+	}
+	return room.updatedAt + IDLE_ROOM_TTL_MS;
+}
 
 /**
  * RoomDirectory interface - storage-first room management
@@ -45,6 +71,12 @@ export interface RoomDirectory {
 
 	/** Remove a room by code */
 	remove(code: string): Promise<void>;
+
+	/** Remove every expired room - persists to storage BEFORE returning the removed codes */
+	removeExpired(now: number): Promise<string[]>;
+
+	/** Earliest time any listed room expires (null when the directory is empty) */
+	nextExpiry(): Promise<number | null>;
 
 	/** Invalidate cache (forces reload from storage on next access) */
 	invalidateCache(): void;
@@ -133,6 +165,25 @@ export function createRoomDirectory(storage: DurableObjectStorage): RoomDirector
 				// STORAGE-FIRST: Persist before returning
 				await persist();
 			}
+		},
+
+		async removeExpired(now: number): Promise<string[]> {
+			const map = await load();
+			const expired = [...map.values()].filter((room) => getRoomExpiry(room) <= now);
+			if (expired.length === 0) return [];
+
+			for (const room of expired) map.delete(room.code);
+
+			// STORAGE-FIRST: Persist before returning
+			await persist();
+
+			return expired.map((room) => room.code);
+		},
+
+		async nextExpiry(): Promise<number | null> {
+			const map = await load();
+			if (map.size === 0) return null;
+			return Math.min(...[...map.values()].map(getRoomExpiry));
 		},
 
 		invalidateCache(): void {
