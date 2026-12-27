@@ -1,10 +1,21 @@
 # Dicee
 
-Family-friendly dice game for mobile browsers. No app install required.
+A multiplayer dice game for the browser that shows you the odds while you play.
 
-**Live:** https://dicee.games
+**[Play at dicee.games](https://dicee.games)**. There's no app to install.
 
-## Architecture
+I made it to play with family, and to find out how a real-time game works by building one.
+It's a experiment, not a commercial product.
+
+- **Play alone or together:** against computer opponents with different styles, or with
+  friends in a shared room. Others can watch.
+- **See the odds, if you want them:** a probability engine written in Rust works out every
+  possible roll exactly and suggests a move for the turn. You choose how much help
+  to see.
+- **The server keeps score:** in multiplayer the server rolls the dice and checks every
+  move.
+
+## How it's built
 
 | Layer | Technology |
 |---|---|
@@ -13,14 +24,6 @@ Family-friendly dice game for mobile browsers. No app install required.
 | Realtime | Cloudflare Worker with SQLite Durable Objects and WebSocket hibernation |
 | Auth and data | Supabase (Postgres, Row Level Security) |
 | Simulation | TypeScript experiment framework plus Python analysis |
-
-## Features
-
-- **Solo and multiplayer**: play against AI opponents or friends in real time
-- **AI opponents**: built-in profiles with distinct play styles
-- **Mobile first**: touch controls, responsive layout, keyboard handling
-- **Spectators**: watch games in progress
-- **Lobby**: chat, presence, and a room browser
 
 ## Project structure
 
